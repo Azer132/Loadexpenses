@@ -4,6 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>The Ledger - Personal Expense Tracker</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -15,7 +18,360 @@
     </style>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <div id="root">Loading The Ledger...</div>
+    
+    <script type="text/babel" data-presets="env,react,typescript">
+      const { useState, useMemo } = React;
+      const { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid } = Recharts;
+      const { ChevronLeft, ChevronRight, Trash2, Wallet, TrendingUp, Receipt } = LucideReact;
+      const { Button, Input, Label, Textarea, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } = ShadcnUI;
+
+      const CATEGORIES = [
+        { id: "food", label: "Food", color: "#0d9488", dot: "bg-teal-600" },
+        { id: "transport", label: "Transport", color: "#6366f1", dot: "bg-indigo-500" },
+        { id: "entertainment", label: "Entertainment", color: "#f59e0b", dot: "bg-amber-500" },
+        { id: "other", label: "Other", color: "#94a3b8", dot: "bg-slate-400" },
+      ];
+      const CATEGORY_MAP = Object.fromEntries(CATEGORIES.map(c => [c.id, c]));
+
+      const formatCurrency = (n) => n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
+      const formatDate = (d) => d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+      const STORAGE_KEY = "ledger-expenses-v1";
+      const seedExpenses = [
+        { id: "s1", amount: 42.5, category: "food", note: "Farmers market", date: new Date(2025, 4, 3) },
+        { id: "s2", amount: 18.0, category: "transport", note: "Metro card refill", date: new Date(2025, 4, 5) },
+        { id: "s3", amount: 32.99, category: "entertainment", note: "Indie cinema", date: new Date(2025, 4, 7) },
+        { id: "s4", amount: 67.2, category: "food", note: "Dinner with friends", date: new Date(2025, 4, 9) },
+        { id: "s5", amount: 12.5, category: "transport", note: "Rideshare", date: new Date(2025, 4, 11) },
+        { id: "s6", amount: 15.99, category: "entertainment", note: "Streaming service", date: new Date(2025, 4, 12) },
+        { id: "s7", amount: 8.75, category: "food", note: "Coffee & pastry", date: new Date(2025, 4, 14) },
+        { id: "s8", amount: 54.0, category: "other", note: "Pharmacy", date: new Date(2025, 4, 15) },
+        { id: "s9", amount: 24.0, category: "food", note: "Lunch", date: new Date(2025, 4, 16) },
+        { id: "s10", amount: 45.0, category: "transport", note: "Gas", date: new Date(2025, 4, 18) },
+      ];
+
+      function loadExpenses() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) return JSON.parse(raw).map(e => ({ ...e, date: new Date(e.date) }));
+        } catch {}
+        return seedExpenses;
+      }
+
+      function App() {
+        const [expenses, setExpenses] = useState(loadExpenses);
+        const [month, setMonth] = useState(() => {
+          const n = new Date();
+          return { year: n.getFullYear(), month: n.getMonth() };
+        });
+
+        const monthExpenses = useMemo(() =>
+          expenses
+            .filter(e => e.date.getFullYear() === month.year && e.date.getMonth() === month.month)
+            .sort((a, b) => b.date.getTime() - a.date.getTime()),
+          [expenses, month]
+        );
+
+        const total = useMemo(() => monthExpenses.reduce((s, e) => s + e.amount, 0), [monthExpenses]);
+
+        const byCategory = useMemo(() => {
+          const map = {};
+          for (const e of monthExpenses) map[e.category] = (map[e.category] || 0) + e.amount;
+          return CATEGORIES.map(c => ({ ...c, value: map[c.id] || 0 })).filter(c => c.value > 0);
+        }, [monthExpenses]);
+
+        const byDay = useMemo(() => {
+          const daysInMonth = new Date(month.year, month.month + 1, 0).getDate();
+          const arr = Array.from({ length: daysInMonth }, (_, i) => ({ day: i + 1, amount: 0 }));
+          for (const e of monthExpenses) {
+            arr[e.date.getDate() - 1].amount += e.amount;
+          }
+          return arr;
+        }, [monthExpenses, month]);
+
+        function addExpense(e) {
+          const next = [...expenses, { ...e, id: crypto.randomUUID() }];
+          setExpenses(next);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        }
+
+        function deleteExpense(id) {
+          const next = expenses.filter(e => e.id !== id);
+          setExpenses(next);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        }
+
+        const monthLabel = new Date(month.year, month.month, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+
+        return (
+          <div className="min-h-screen bg-slate-100 text-slate-800">
+            <header className="border-b border-slate-300 bg-slate-50/80 backdrop-blur-sm sticky top-0 z-10">
+              <div className="max-w-6xl mx-auto px-6 py-5 flex items-center justify-between gap-4 flex-wrap">
+                <div>
+                  <h1 className="font-serif text-3xl font-bold text-slate-900 tracking-tight leading-none">The Ledger</h1>
+                  <p className="text-sm text-slate-500 mt-1.5 tracking-wide">Personal expense tracking · {monthLabel}</p>
+                </div>
+                <MonthPicker month={month} onChange={setMonth} />
+              </div>
+            </header>
+
+            <main className="max-w-6xl mx-auto px-6 py-8 space-y-8">
+              <SummaryCards total={total} byCategory={byCategory} count={monthExpenses.length} />
+              <Charts byCategory={byCategory} byDay={byDay} total={total} />
+              
+              <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+                <div className="lg:col-span-2">
+                  <ExpenseForm onAdd={addExpense} />
+                </div>
+                <div className="lg:col-span-3">
+                  <ExpenseTable expenses={monthExpenses} onDelete={deleteExpense} total={total} />
+                </div>
+              </div>
+
+              <footer className="text-center text-xs text-slate-400 pt-4 pb-2 tracking-wide">
+                {formatCurrency(total)} spent across {monthExpenses.length} entries · Stored locally in your browser
+              </footer>
+            </main>
+          </div>
+        );
+      }
+
+      function MonthPicker({ month, onChange }) {
+        const label = new Date(month.year, month.month, 1).toLocaleDateString("en-US", { month: "short", year: "numeric" });
+        function prev() {
+          const d = new Date(month.year, month.month - 1, 1);
+          onChange({ year: d.getFullYear(), month: d.getMonth() });
+        }
+        function next() {
+          const d = new Date(month.year, month.month + 1, 1);
+          onChange({ year: d.getFullYear(), month: d.getMonth() });
+        }
+        return (
+          <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1 shadow-sm">
+            <button onClick={prev} className="h-8 w-8 flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100">
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <span className="px-3 text-sm font-semibold text-slate-700 min-w-28 text-center font-mono">{label}</span>
+            <button onClick={next} className="h-8 w-8 flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100">
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        );
+      }
+
+      function SummaryCards({ total, byCategory, count }) {
+        const topCategory = byCategory.length > 0 ? byCategory.reduce((a, b) => (a.value > b.value ? a : b)) : null;
+        const cards = [
+          { label: "Total Spent", value: formatCurrency(total), icon: Wallet, tint: "bg-teal-50 text-teal-700 border-teal-100" },
+          { label: "Top Category", value: topCategory ? topCategory.label : "—", sub: topCategory ? formatCurrency(topCategory.value) : "No data", icon: TrendingUp, tint: "bg-indigo-50 text-indigo-700 border-indigo-100" },
+          { label: "Transactions", value: String(count), icon: Receipt, tint: "bg-amber-50 text-amber-700 border-amber-100" },
+        ];
+        return (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {cards.map(c => {
+              const Icon = c.icon;
+              return (
+                <div key={c.label} className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 flex items-center gap-4">
+                  <div className={`p-3 rounded-xl border ${c.tint}`}>
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <p className="text-xs uppercase tracking-wider text-slate-400 font-semibold">{c.label}</p>
+                    <p className="font-mono text-2xl font-bold text-slate-900 leading-tight">{c.value}</p>
+                    {c.sub && <p className="text-xs text-slate-500 mt-0.5">{c.sub}</p>}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        );
+      }
+
+      function Charts({ byCategory, byDay, total }) {
+        const maxDay = Math.max(...byDay.map(d => d.amount), 1);
+        return (
+          <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+            <div className="lg:col-span-2 bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
+              <h2 className="font-serif text-xl font-bold text-slate-900 mb-1">By Category</h2>
+              <p className="text-sm text-slate-500 mb-4">Distribution of spending</p>
+              {byCategory.length === 0 ? (
+                <div className="flex items-center justify-center h-48 text-slate-400 text-sm">No data for this month</div>
+              ) : (
+                <div className="flex flex-col items-center gap-4">
+                  <div className="relative w-48 h-48">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie data={byCategory} dataKey="value" nameKey="label" cx="50%" cy="50%" innerRadius={52} outerRadius={88} paddingAngle={2} stroke="none">
+                          {byCategory.map(c => <Cell key={c.id} fill={c.color} />)}
+                        </Pie>
+                        <Tooltip formatter={(v) => formatCurrency(v)} contentStyle={{ borderRadius: "0.5rem", border: "1px solid #e2e8f0", fontSize: "0.8125rem", boxShadow: "0 1px 3px rgba(0,0,0,0.08)" }} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                      <span className="text-xs uppercase tracking-wider text-slate-400 font-semibold">Total</span>
+                      <span className="font-mono text-lg font-bold text-slate-900">{formatCurrency(total)}</span>
+                    </div>
+                  </div>
+                  <div className="w-full space-y-2">
+                    {byCategory.map(c => {
+                      const pct = total > 0 ? (c.value / total) * 100 : 0;
+                      return (
+                        <div key={c.id} className="flex items-center justify-between text-sm">
+                          <span className="flex items-center gap-2 text-slate-600">
+                            <span className={`w-2.5 h-2.5 rounded-full ${c.dot}`} />{c.label}
+                          </span>
+                          <span className="flex items-baseline gap-2">
+                            <span className="font-mono text-slate-900 font-medium">{formatCurrency(c.value)}</span>
+                            <span className="text-xs text-slate-400 w-10 text-right">{pct.toFixed(0)}%</span>
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="lg:col-span-3 bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
+              <h2 className="font-serif text-xl font-bold text-slate-900 mb-1">Daily Activity</h2>
+              <p className="text-sm text-slate-500 mb-4">Spending over the month</p>
+              <div className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={byDay} margin={{ top: 4, right: 4, left: -16, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                    <XAxis dataKey="day" tick={{ fontSize: 11, fill: "#94a3b8" }} tickLine={false} axisLine={{ stroke: "#e2e8f0" }} interval={3} />
+                    <YAxis tick={{ fontSize: 11, fill: "#94a3b8" }} tickLine={false} axisLine={false} tickFormatter={(v) => `$${v}`} />
+                    <Tooltip formatter={(v) => formatCurrency(v)} labelFormatter={(l) => `Day ${l}`} contentStyle={{ borderRadius: "0.5rem", border: "1px solid #e2e8f0", fontSize: "0.8125rem", boxShadow: "0 1px 3px rgba(0,0,0,0.08)" }} cursor={{ fill: "#f8fafc" }} />
+                    <Bar dataKey="amount" fill="#0d9488" radius={[3, 3, 0, 0]} maxBarSize={28} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="mt-4 pt-4 border-t border-slate-100 flex justify-between text-sm">
+                <span className="text-slate-500">Peak day: <span className="font-mono font-medium text-slate-700">{formatCurrency(maxDay)}</span></span>
+                <span className="text-slate-500">Daily avg: <span className="font-mono font-medium text-slate-700">{formatCurrency(total / byDay.length || 0)}</span></span>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      function ExpenseForm({ onAdd }) {
+        const [amount, setAmount] = useState("");
+        const [category, setCategory] = useState("food");
+        const [note, setNote] = useState("");
+        const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+        const [error, setError] = useState("");
+
+        function handleSubmit(e) {
+          e.preventDefault();
+          const amt = parseFloat(amount);
+          if (!amt || amt <= 0) {
+            setError("Enter a valid amount");
+            return;
+          }
+          onAdd({ amount: amt, category, note: note.trim(), date: new Date(date + "T12:00:00") });
+          setAmount("");
+          setNote("");
+          setError("");
+        }
+
+        return (
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 h-full">
+            <h2 className="font-serif text-xl font-bold text-slate-900 mb-1">New Entry</h2>
+            <p className="text-sm text-slate-500 mb-5">Record a new expense</p>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Amount</label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-medium text-sm">$</span>
+                  <input type="number" step="0.01" min="0" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} className="pl-7 font-mono w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Category</label>
+                <select value={category} onChange={(e) => setCategory(e.target.value)} className="w-full rounded-md border border-slate-200 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500">
+                  {CATEGORIES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Date</label>
+                <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Note</label>
+                <textarea placeholder="Optional description..." value={note} onChange={(e) => setNote(e.target.value)} rows={2} className="resize-none w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+              </div>
+              {error && <p className="text-sm text-rose-600 font-medium">{error}</p>}
+              <button type="submit" className="w-full bg-teal-700 hover:bg-teal-800 text-white rounded-md py-2.5 font-medium transition-colors">Add to Ledger</button>
+            </form>
+          </div>
+        );
+      }
+
+      function ExpenseTable({ expenses, onDelete, total }) {
+        return (
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden h-full flex flex-col">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <h2 className="font-serif text-xl font-bold text-slate-900">Transactions</h2>
+                <p className="text-sm text-slate-500">{expenses.length} entries this month</p>
+              </div>
+              <div className="text-right">
+                <p className="text-xs uppercase tracking-wider text-slate-400 font-semibold">Total</p>
+                <p className="font-mono text-lg font-bold text-slate-900">{formatCurrency(total)}</p>
+              </div>
+            </div>
+            <div className="overflow-auto flex-1 max-h-96">
+              {expenses.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-16 text-slate-400">
+                  <p className="font-serif text-lg">No entries yet</p>
+                  <p className="text-sm mt-1">Add your first expense to begin tracking.</p>
+                </div>
+              ) : (
+                <table className="w-full text-sm">
+                  <thead className="bg-slate-50 border-b border-slate-200 sticky top-0">
+                    <tr className="text-left text-xs uppercase tracking-wider text-slate-500 font-semibold">
+                      <th className="px-6 py-2.5">Date</th>
+                      <th className="px-6 py-2.5">Category</th>
+                      <th className="px-6 py-2.5">Note</th>
+                      <th className="px-6 py-2.5 text-right">Amount</th>
+                      <th className="px-6 py-2.5 w-8"></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {expenses.map(e => {
+                      const cat = CATEGORY_MAP[e.category];
+                      return (
+                        <tr key={e.id} className="hover:bg-slate-50 transition-colors group">
+                          <td className="px-6 py-3 text-slate-600 whitespace-nowrap">{formatDate(e.date)}</td>
+                          <td className="px-6 py-3">
+                            <span className="inline-flex items-center gap-1.5">
+                              <span className={`w-2 h-2 rounded-full ${cat?.dot || "bg-slate-400"}`} />
+                              <span className="text-slate-700">{cat?.label || e.category}</span>
+                            </span>
+                          </td>
+                          <td className="px-6 py-3 text-slate-500 max-w-48 truncate">{e.note || <span className="text-slate-300 italic">—</span>}</td>
+                          <td className="px-6 py-3 text-right font-mono font-medium text-slate-900 whitespace-nowrap">{formatCurrency(e.amount)}</td>
+                          <td className="px-6 py-3">
+                            <button onClick={() => onDelete(e.id)} className="text-slate-300 hover:text-rose-500 transition-colors opacity-0 group-hover:opacity-100">
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        );
+      }
+
+      const root = ReactDOM.createRoot(document.getElementById("root"));
+      root.render(<App />);
+    </script>
+    <script src="https://unpkg.com/recharts@2.12.7/dist/recharts.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
   </body>
 </html>
